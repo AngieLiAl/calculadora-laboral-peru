@@ -8,6 +8,8 @@ export const SITIO = {
   correo: "soporte@tikealo.app",
   ubicacion: "Lima, Perú",
   tikealo: "https://www.tikealo.app",
+  /** Número de editor de AdSense (cuenta de la usuaria). Es público: también va en ads.txt. */
+  adsenseCliente: "ca-pub-6789216149057264",
   /** Fecha de la última revisión de normas y montos (se muestra en las páginas). */
   revisado: "2026-11-30",
 } as const;

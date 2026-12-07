@@ -99,6 +99,14 @@ function Pie() {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es-PE">
+      <head>
+        {/* Código de AdSense: va en el <head> de todas las páginas, como pide Google. */}
+        <script
+          async
+          src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${SITIO.adsenseCliente}`}
+          crossOrigin="anonymous"
+        />
+      </head>
       <body className="flex min-h-screen flex-col font-sans antialiased">
         <Cabecera />
         <div className="flex-1">{children}</div>
