@@ -14,15 +14,17 @@ import {
   rmvVigente,
   uitDelAnio,
 } from "@/lib/parametros";
-import { SITIO } from "@/lib/sitio";
+import { PAGINAS, SITIO } from "@/lib/sitio";
+
+const ANIO = SITIO.revisado.slice(0, 4);
 
 export const metadata: Metadata = {
-  title: { absolute: "Calculadora laboral Perú 2026: gratificación, CTS, vacaciones y liquidación" },
+  title: { absolute: `Calculadora laboral Perú ${ANIO}: gratificación, CTS y más` },
   description:
     "¿Cuánto me corresponde? Calcula gratis tu gratificación, CTS, vacaciones, liquidación, indemnización y sueldo neto con las normas peruanas vigentes. Explicación paso a paso.",
   alternates: { canonical: "/" },
   openGraph: {
-    title: "¿Cuánto me corresponde? Calculadora laboral Perú 2026",
+    title: `¿Cuánto me corresponde? Calculadora laboral Perú ${ANIO}`,
     description: "Gratificación, CTS, vacaciones, liquidación e indemnización en un solo cálculo, paso a paso.",
     url: "/",
   },
@@ -64,6 +66,9 @@ const preguntas: Pregunta[] = [
   },
 ];
 
+/** Calculadoras de un solo beneficio (todas menos la completa, que está en esta página). */
+const CALCULADORAS = PAGINAS.filter((p) => p.enMenu && p.ruta !== "/");
+
 export default function Inicio() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
@@ -90,6 +95,13 @@ export default function Inicio() {
         Calcula en minutos tu gratificación, CTS, vacaciones, liquidación, indemnización y sueldo neto con las normas
         peruanas vigentes. Cada resultado te explica cómo se calculó.
       </p>
+      <p className="mt-2 text-sm text-suave">
+        ¿Solo necesitas un beneficio?{" "}
+        <a href="#calculadoras" className="font-semibold text-marca-700 underline underline-offset-2">
+          Elige una calculadora
+        </a>
+        .
+      </p>
 
       <Link
         href="/gratificacion"
@@ -106,6 +118,31 @@ export default function Inicio() {
 
       <EspacioAnuncio id="inicio-1" />
 
+      <section id="calculadoras" aria-labelledby="titulo-calculadoras" className="mt-10 scroll-mt-20">
+        <h2 id="titulo-calculadoras" className="text-2xl font-bold">
+          Calculadoras por beneficio
+        </h2>
+        <p className="mt-1 text-suave">Cada una con su explicación, ejemplos con números y preguntas frecuentes.</p>
+        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+          {CALCULADORAS.map((p) => (
+            <li key={p.ruta}>
+              <Link
+                href={p.ruta}
+                className="flex h-full items-center justify-between gap-3 rounded-xl border border-borde bg-white p-4 shadow-sm hover:border-marca-600 hover:bg-marca-50"
+              >
+                <span>
+                  <span className="block font-semibold text-marca-800">{p.menu}</span>
+                  {p.resumen ? <span className="block text-sm text-suave">{p.resumen}</span> : null}
+                </span>
+                <span aria-hidden className="text-xl text-marca-700">
+                  →
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <article className="articulo mt-10">
         <h2>¿Qué calcula esta herramienta?</h2>
         <ul>
@@ -115,19 +152,25 @@ export default function Inicio() {
             (EPS). <Link href="/gratificacion">Ver calculadora de gratificación</Link>.
           </li>
           <li>
-            <b>CTS</b> de mayo y noviembre, sumando la sexta parte de la gratificación.
+            <b>CTS</b> de mayo y noviembre, sumando la sexta parte de la gratificación.{" "}
+            <Link href="/cts">Ver calculadora de CTS</Link>.
           </li>
           <li>
-            <b>Vacaciones</b>: días ganados, pendientes, vencidas (con su indemnización) y truncas.
+            <b>Vacaciones</b>: días ganados, pendientes, vencidas (con su indemnización) y truncas.{" "}
+            <Link href="/vacaciones">Ver calculadora de vacaciones</Link>.
           </li>
           <li>
-            <b>Liquidación</b> al dejar de trabajar, con sus descuentos.
+            <b>Liquidación</b> al dejar de trabajar, con sus descuentos.{" "}
+            <Link href="/liquidacion">Ver calculadora de liquidación</Link>.
           </li>
           <li>
-            <b>Indemnización por despido arbitrario</b>, incluida la de contratos a plazo fijo y la de MYPE.
+            <b>Indemnización por despido arbitrario</b>, incluida la de contratos a plazo fijo y la de MYPE.{" "}
+            <Link href="/indemnizacion">Ver calculadora de indemnización</Link>.
           </li>
           <li>
-            <b>Sueldo neto</b>: descuentos de AFP u ONP y retención de renta de 5ta categoría.
+            <b>Sueldo neto</b>: descuentos de AFP u ONP y retención de renta de 5ta categoría.{" "}
+            <Link href="/sueldo-neto">Ver calculadora de sueldo neto</Link> y{" "}
+            <Link href="/renta-quinta">de renta de 5ta</Link>.
           </li>
         </ul>
 

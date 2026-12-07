@@ -23,8 +23,6 @@ import { SITIO } from "@/lib/sitio";
 import { TablaMontos, TarjetaResultado } from "./TarjetaResultado";
 import { Aviso, Campo, claseInput, Opciones, Seccion } from "./ui";
 
-const RUTA = "/";
-
 interface Formulario {
   sueldo: string;
   asignacion: "si" | "no";
@@ -98,9 +96,16 @@ function aEntrada(f: Formulario, hoy: string): EntradaGeneral {
   };
 }
 
-export function CalculadoraCompleta() {
+interface Props {
+  /** Solo para quien ya cesó: se oculta la pregunta «¿Sigues trabajando ahí?». */
+  soloCese?: boolean;
+  /** Página que se comparte por WhatsApp. */
+  ruta?: string;
+}
+
+export function CalculadoraCompleta({ soloCese = false, ruta = "/" }: Props) {
   const hoy = useHoy();
-  const [f, setF] = useState<Formulario>(INICIAL);
+  const [f, setF] = useState<Formulario>(soloCese ? { ...INICIAL, sigueTrabajando: "no" } : INICIAL);
   const [calculado, setCalculado] = useState(false);
   const resultadosRef = useRef<HTMLDivElement>(null);
 
@@ -172,18 +177,20 @@ export function CalculadoraCompleta() {
               onChange={(e) => cambiar("ingreso", e.target.value)}
             />
           </Campo>
-          <Opciones
-            etiqueta="¿Sigues trabajando ahí?"
-            nombre="sigue"
-            valor={f.sigueTrabajando}
-            onChange={(v) => cambiar("sigueTrabajando", v)}
-            opciones={[
-              { valor: "si", etiqueta: "Sí, sigo trabajando" },
-              { valor: "no", etiqueta: "No, ya dejé de trabajar" },
-            ]}
-          />
+          {soloCese ? null : (
+            <Opciones
+              etiqueta="¿Sigues trabajando ahí?"
+              nombre="sigue"
+              valor={f.sigueTrabajando}
+              onChange={(v) => cambiar("sigueTrabajando", v)}
+              opciones={[
+                { valor: "si", etiqueta: "Sí, sigo trabajando" },
+                { valor: "no", etiqueta: "No, ya dejé de trabajar" },
+              ]}
+            />
+          )}
           {cesa ? (
-            <div className="space-y-5 rounded-xl bg-fondo p-4">
+            <div className={soloCese ? "space-y-5" : "space-y-5 rounded-xl bg-fondo p-4"}>
               <Campo etiqueta="Último día trabajado (fecha de cese)" htmlFor="cese">
                 <input
                   id="cese"
@@ -387,7 +394,7 @@ export function CalculadoraCompleta() {
       </form>
 
       <div ref={resultadosRef} className="scroll-mt-20">
-        {resultado ? <Resultados r={resultado} /> : null}
+        {resultado ? <Resultados r={resultado} ruta={ruta} /> : null}
       </div>
     </div>
   );
@@ -397,7 +404,7 @@ export function CalculadoraCompleta() {
 /* Resultados                                                          */
 /* ------------------------------------------------------------------ */
 
-function Resultados({ r }: { r: ResultadoGeneral }) {
+function Resultados({ r, ruta }: { r: ResultadoGeneral; ruta: string }) {
   if (!r.valido) {
     return (
       <div className="mt-6">
@@ -417,7 +424,7 @@ function Resultados({ r }: { r: ResultadoGeneral }) {
       <h2 id="titulo-resultado" className="text-2xl font-bold">
         {r.modo === "cese" ? "Tu liquidación" : "Lo que te corresponde"}
       </h2>
-      {r.modo === "cese" ? <ResultadosCese r={r} /> : <ResultadosTrabajando r={r} />}
+      {r.modo === "cese" ? <ResultadosCese r={r} ruta={ruta} /> : <ResultadosTrabajando r={r} ruta={ruta} />}
       {r.notas.length > 0 ? (
         <ul className="space-y-1.5 text-sm text-suave">
           {r.notas.map((n) => (
@@ -453,12 +460,12 @@ function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
   );
 }
 
-function ResultadosTrabajando({ r }: { r: ResultadoGeneral }) {
+function ResultadosTrabajando({ r, ruta }: { r: ResultadoGeneral; ruta: string }) {
   const sn = r.sueldoNeto!;
   const vac = r.vacaciones!;
   const textoResumen = textoParaCompartir(
     [`Mis beneficios laborales al ${formatearFecha(r.referencia)}:`, ...r.resumen.map((x) => lineaMonto(x.concepto, x.monto))],
-    RUTA,
+    ruta,
   );
   const filasNeto = [
     { concepto: "Sueldo bruto", monto: sn.bruto },
@@ -498,7 +505,7 @@ function ResultadosTrabajando({ r }: { r: ResultadoGeneral }) {
             pasos={c.pasos}
             notas={c.enCurso ? ["Monto si sigues trabajando hasta el cierre del período.", ...c.notas] : c.notas}
             normas={c.normas}
-            textoCompartir={textoParaCompartir([`${c.titulo}: ${soles(c.monto)}`], RUTA)}
+            textoCompartir={textoParaCompartir([`${c.titulo}: ${soles(c.monto)}`], ruta)}
           />
         ))}
       </Grupo>
@@ -527,7 +534,7 @@ function ResultadosTrabajando({ r }: { r: ResultadoGeneral }) {
           pasos={sn.pasos}
           notas={sn.notas}
           normas={sn.normas}
-          textoCompartir={textoParaCompartir([`Mi sueldo neto: ${soles(sn.neto)}`], RUTA)}
+          textoCompartir={textoParaCompartir([`Mi sueldo neto: ${soles(sn.neto)}`], ruta)}
         >
           <TablaMontos filas={filasNeto} total={{ concepto: "Sueldo neto", monto: sn.neto }} />
         </TarjetaResultado>
@@ -548,7 +555,7 @@ function ResultadosTrabajando({ r }: { r: ResultadoGeneral }) {
   );
 }
 
-function ResultadosCese({ r }: { r: ResultadoGeneral }) {
+function ResultadosCese({ r, ruta }: { r: ResultadoGeneral; ruta: string }) {
   const liq = r.liquidacion!;
   const filas: { concepto: string; monto: number; negativo?: boolean; detalle?: string }[] = liq.conceptos.map((c) => ({
     concepto: c.concepto,
@@ -564,7 +571,7 @@ function ResultadosCese({ r }: { r: ResultadoGeneral }) {
       ...liq.conceptos.map((c) => lineaMonto(c.concepto, c.monto)),
       `Neto: ${soles(liq.neto)}`,
     ],
-    RUTA,
+    ruta,
   );
 
   return (
@@ -631,7 +638,7 @@ function ResultadosCese({ r }: { r: ResultadoGeneral }) {
             pasos={r.indemnizacion.pasos}
             notas={r.indemnizacion.notas}
             normas={r.indemnizacion.normas}
-            textoCompartir={textoParaCompartir([`Indemnización por despido arbitrario: ${soles(r.indemnizacion.monto)}`], RUTA)}
+            textoCompartir={textoParaCompartir([`Indemnización por despido arbitrario: ${soles(r.indemnizacion.monto)}`], ruta)}
           />
         ) : null}
       </Grupo>

@@ -9,7 +9,7 @@ import {
   type Paso,
   type Remuneracion,
 } from "./dinero";
-import { crear, formatearFecha, mesesCalendarioCompletos, type Fecha } from "./fechas";
+import { crear, formatearFecha, mesesCalendarioCompletos, menor, partes, sumarDias, type Fecha } from "./fechas";
 import { NORMAS } from "./normas";
 
 export type TipoGratificacion = "julio" | "diciembre";
@@ -53,6 +53,19 @@ export function semestreDeGratificacion(tipo: TipoGratificacion, anio: number) {
   return tipo === "julio"
     ? { inicio: crear(anio, 1, 1), fin: crear(anio, 6, 30), pago: crear(anio, 7, DIA_LIMITE_PAGO) }
     : { inicio: crear(anio, 7, 1), fin: crear(anio, 12, 31), pago: crear(anio, 12, DIA_LIMITE_PAGO) };
+}
+
+/**
+ * Fecha cuya remuneración (y asignación familiar) se usa para la gratificación:
+ * - la vigente al 30 de junio / 30 de noviembre;
+ * - si es trunca, la vigente al mes inmediato anterior al cese (guía de gratificaciones del MTPE, punto III).
+ */
+export function fechaRemuneracionGratificacion(tipo: TipoGratificacion, anio: number, cese?: Fecha | null): Fecha {
+  const semestre = semestreDeGratificacion(tipo, anio);
+  const normal = tipo === "julio" ? crear(anio, 6, 30) : crear(anio, 11, 30);
+  if (!cese || cese >= semestre.fin) return normal;
+  const { anio: a, mes } = partes(cese);
+  return menor(sumarDias(crear(a, mes, 1), -1), normal);
 }
 
 /**
@@ -163,7 +176,7 @@ export function calcularGratificacion(e: EntradaGratificacion): ResultadoGratifi
 
   if (trunca) {
     notas.push(
-      "Es una gratificación trunca (por cese): se paga con la liquidación, dentro de las 48 horas del cese.",
+      "Es una gratificación trunca (por cese): se calcula con la remuneración del mes anterior al cese y se paga con la liquidación, dentro de las 48 horas del cese.",
     );
   } else {
     notas.push(`Se paga hasta el ${formatearFecha(semestre.pago)}.`);

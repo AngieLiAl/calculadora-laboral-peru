@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { MenuMovil } from "@/components/MenuMovil";
+import { MenuCalculadoras } from "@/components/MenuCalculadoras";
 import { PAGINAS, SITIO } from "@/lib/sitio";
 import "./globals.css";
 
@@ -37,14 +37,7 @@ function Cabecera() {
           </span>
           <span className="leading-tight">{SITIO.nombre}</span>
         </Link>
-        <nav aria-label="Calculadoras" className="hidden gap-4 text-sm font-medium sm:flex">
-          {enlaces.map((p) => (
-            <Link key={p.ruta} href={p.ruta} className="text-suave hover:text-marca-700">
-              {p.menu}
-            </Link>
-          ))}
-        </nav>
-        <MenuMovil enlaces={enlaces.map((p) => ({ ruta: p.ruta, menu: p.menu }))} />
+        <MenuCalculadoras enlaces={enlaces.map((p) => ({ ruta: p.ruta, menu: p.menu, resumen: p.resumen }))} />
       </div>
     </header>
   );

@@ -41,11 +41,11 @@ export function nombreSistema(s: SistemaPension): string {
 
 /**
  * Descuento de pensiones sobre un monto afecto (sueldo, vacaciones; NO gratificación, CTS ni indemnizaciones).
- * - ONP: 13 %. Si se indica `baseMinima` (la RMV), el aporte se calcula sobre ese mínimo.
+ * - ONP: 13 % de la remuneración devengada (SUNAT). No se aplica una base mínima: no está confirmada en fuente oficial.
  * - AFP: 10 % de aporte + prima de seguro (hasta la remuneración máxima asegurable)
  *   + comisión sobre el sueldo solo si eligió "comisión por flujo".
  */
-export function calcularPension(montoAfecto: number, sistema: SistemaPension, baseMinima = 0): ResultadoPension {
+export function calcularPension(montoAfecto: number, sistema: SistemaPension): ResultadoPension {
   const lineas: LineaDescuento[] = [];
   const pasos: Paso[] = [];
   const normas: Norma[] = [];
@@ -57,13 +57,9 @@ export function calcularPension(montoAfecto: number, sistema: SistemaPension, ba
 
   if (sistema.tipo === "onp") {
     normas.push(NORMAS.onp);
-    const base = Math.max(montoAfecto, baseMinima);
-    const monto = redondear(base * ONP_TASA);
-    lineas.push({ concepto: "Aporte ONP", tasa: ONP_TASA, base, monto });
-    pasos.push(
-      `ONP: ${soles(base)} × ${porcentaje(ONP_TASA)} = ${soles(monto)}` +
-        (base > montoAfecto ? " (se aporta como mínimo sobre la RMV)." : "."),
-    );
+    const monto = redondear(montoAfecto * ONP_TASA);
+    lineas.push({ concepto: "Aporte ONP", tasa: ONP_TASA, base: montoAfecto, monto });
+    pasos.push(`ONP: ${soles(montoAfecto)} × ${porcentaje(ONP_TASA)} = ${soles(monto)}.`);
   } else {
     normas.push(NORMAS.afp);
     const aporte = redondear(montoAfecto * AFP.aporteObligatorio);

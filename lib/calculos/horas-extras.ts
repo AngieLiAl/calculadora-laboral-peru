@@ -18,6 +18,9 @@ export interface ResultadoHorasExtras {
   valorHoraExtra35: number;
   horasAl25: number;
   horasAl35: number;
+  /** Pago de las horas con 25 % y con 35 % (redondeados al céntimo). */
+  monto25: number;
+  monto35: number;
   monto: number;
   pasos: Paso[];
   notas: string[];
@@ -27,13 +30,15 @@ export interface ResultadoHorasExtras {
 /**
  * Horas extras: valor hora = remuneración mensual ÷ 30 ÷ horas de la jornada.
  * Las 2 primeras horas extras de cada día se pagan con al menos 25 % más; las siguientes con 35 % más.
+ * El valor de cada hora extra se redondea al céntimo antes de multiplicar, para que los pasos se puedan
+ * comprobar a mano (la guía del MTPE también redondea los valores intermedios).
  */
 export function calcularHorasExtras(e: EntradaHorasExtras): ResultadoHorasExtras {
   const jornada = e.horasJornada && e.horasJornada > 0 ? e.horasJornada : HORAS_EXTRAS.jornadaOrdinariaHoras;
   const remuneracion = totalRemuneracion(e.remuneracion);
   const valorHora = remuneracion / 30 / jornada;
-  const valorHoraExtra25 = valorHora * (1 + HORAS_EXTRAS.sobretasaPrimerasDos);
-  const valorHoraExtra35 = valorHora * (1 + HORAS_EXTRAS.sobretasaSiguientes);
+  const valorHoraExtra25 = redondear(valorHora * (1 + HORAS_EXTRAS.sobretasaPrimerasDos));
+  const valorHoraExtra35 = redondear(valorHora * (1 + HORAS_EXTRAS.sobretasaSiguientes));
   const horasDia = Math.max(0, e.horasPorDia);
   const dias = Math.max(0, Math.floor(e.dias));
   const horasAl25 = Math.min(2, horasDia) * dias;
@@ -60,12 +65,14 @@ export function calcularHorasExtras(e: EntradaHorasExtras): ResultadoHorasExtras
     valorHoraExtra35: redondear(valorHoraExtra35),
     horasAl25,
     horasAl35,
+    monto25: redondear(horasAl25 * valorHoraExtra25),
+    monto35: redondear(horasAl35 * valorHoraExtra35),
     monto: redondear(monto),
     pasos,
     notas: [
-      "Los porcentajes son mínimos: tu empresa puede pagarte más por convenio.",
-      "Las horas extras son voluntarias y el empleador debe registrarlas. Tienen descuento de AFP/ONP y cuentan para la renta de 5ta.",
-      "Si trabajas habitualmente de noche, el valor de tu hora puede ser mayor por la sobretasa nocturna.",
+      "Los porcentajes son mínimos: tu empresa puede pagarte más si así lo acordaron (art. 10 del D.S. 007-2002-TR).",
+      "Las horas extras son voluntarias y el empleador debe registrarlas (arts. 9 y 10-A). Son parte de tu remuneración: tienen descuento de AFP u ONP y cuentan para la renta de 5ta.",
+      "Si las horas extras son antes o después de una jornada nocturna (entre las 10 p. m. y las 6 a. m.), se calculan con la remuneración de la jornada nocturna (arts. 8 y 10).",
     ],
     normas: [NORMAS.horasExtras],
   };

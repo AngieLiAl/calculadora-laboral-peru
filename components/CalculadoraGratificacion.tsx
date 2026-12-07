@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import {
   calcularGratificacion,
-  crear,
+  fechaRemuneracionGratificacion,
   partes,
   porcentaje,
   soles,
@@ -72,9 +72,8 @@ function calcular(f: Formulario, periodo: Periodo): { resultado: ResultadoGratif
   if (cese && f.ingreso && cese < f.ingreso) errores.push("La fecha de cese no puede ser anterior al ingreso.");
   if (errores.length) return { resultado: null, errores };
 
-  // Remuneración vigente al 30 de junio / 30 de noviembre (o al cese, si fue antes).
-  const fechaCalculo = periodo.tipo === "julio" ? crear(periodo.anio, 6, 30) : crear(periodo.anio, 11, 30);
-  const fechaAsignacion = cese && cese < fechaCalculo ? cese : fechaCalculo;
+  // Remuneración vigente al 30 de junio / 30 de noviembre (o al mes anterior al cese, si es trunca).
+  const fechaAsignacion = fechaRemuneracionGratificacion(periodo.tipo, periodo.anio, cese);
   const resultado = calcularGratificacion({
     tipo: periodo.tipo,
     anio: periodo.anio,

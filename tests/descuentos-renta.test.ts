@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   calcularHorasExtras,
   calcularPension,
+  calcularRentaDelAnio,
   calcularRentaQuinta,
   calcularSueldoNeto,
   impuestoSegunEscala,
@@ -11,8 +12,8 @@ describe("pensiones", () => {
   it("ONP 13 %", () => {
     expect(calcularPension(2000, { tipo: "onp" }).total).toBe(260);
   });
-  it("ONP: si el sueldo es menor a la RMV, se aporta sobre la RMV", () => {
-    expect(calcularPension(1000, { tipo: "onp" }, 1230).total).toBe(159.9);
+  it("ONP: 13 % de lo que se gana, aunque sea menos que la RMV", () => {
+    expect(calcularPension(1000, { tipo: "onp" }).total).toBe(130);
   });
   it("AFP con comisión sobre el saldo: 10 % + prima 1.37 %", () => {
     expect(calcularPension(3000, { tipo: "afp", afp: "integra", comision: "saldo" }).total).toBe(341.1);
@@ -68,6 +69,28 @@ describe("horas extras (D.S. 007-2002-TR)", () => {
     expect(r.valorHoraExtra35).toBe(7.31);
     expect(r.monto).toBe(20.85);
   });
+
+  it("jornada reducida de 6 horas: el valor hora se divide entre 6", () => {
+    const r = calcularHorasExtras({
+      remuneracion: { sueldo: 1500, asignacionFamiliar: 0 },
+      horasJornada: 6,
+      horasPorDia: 1.5,
+      dias: 8,
+    });
+    expect(r.valorHora).toBe(8.33);
+    expect(r.horasAl25).toBe(12);
+    expect(r.horasAl35).toBe(0);
+    // 12 × S/ 10.42
+    expect(r.monto).toBe(125.04);
+  });
+
+  it("media hora y más de 2 horas por día", () => {
+    const r = calcularHorasExtras({ remuneracion: { sueldo: 2000, asignacionFamiliar: 0 }, horasPorDia: 2.5, dias: 4 });
+    expect(r.horasAl25).toBe(8);
+    expect(r.horasAl35).toBe(2);
+    // 8 × S/ 10.42 + 2 × S/ 11.25 = 83.36 + 22.50
+    expect(r.monto).toBe(105.86);
+  });
 });
 
 describe("sueldo neto", () => {
@@ -98,5 +121,77 @@ describe("sueldo neto", () => {
     expect(r.pension.total).toBe(568.5);
     expect(r.retencionRenta).toBe(240.5);
     expect(r.neto).toBe(4191);
+  });
+
+  it("con asignación familiar, la renta coincide con la calculadora de renta de 5ta", () => {
+    const r = calcularSueldoNeto({
+      remuneracion: { sueldo: 5000, asignacionFamiliar: 123 },
+      sistema: { tipo: "onp" },
+      regimen: "general",
+      seguro: "essalud",
+      anio: 2026,
+      mes: 11,
+    });
+    const renta = calcularRentaDelAnio({
+      anio: 2026,
+      sueldo: 5000,
+      tieneAsignacionFamiliar: true,
+      mesInicio: 1,
+      regimen: "general",
+      seguro: "essalud",
+      fechaCalculo: "2026-11-15",
+    });
+    expect(r.renta.impuestoAnual).toBe(renta.renta.impuestoAnual);
+    expect(r.retencionRenta).toBe(renta.renta.retenciones[10]);
+    expect(r.neto).toBe(Math.round((5123 - 665.99 - r.retencionRenta) * 100) / 100);
+  });
+
+  it("si entró en julio, no hay retención antes de julio y la renta usa solo la gratificación de diciembre", () => {
+    const comun = {
+      remuneracion: { sueldo: 10000, asignacionFamiliar: 0 },
+      sistema: { tipo: "ninguno" } as const,
+      regimen: "general" as const,
+      seguro: "essalud" as const,
+      anio: 2026,
+      ingreso: "2026-07-01",
+    };
+    expect(calcularSueldoNeto({ ...comun, mes: 7 }).retencionRenta).toBe(360.75);
+    expect(calcularSueldoNeto({ ...comun, mes: 8 }).retencionRenta).toBe(505.05);
+    expect(calcularSueldoNeto({ ...comun, mes: 8 }).neto).toBe(9494.95);
+  });
+});
+
+describe("renta de 5ta del año (calculadora /renta-quinta)", () => {
+  const base = {
+    anio: 2026,
+    tieneAsignacionFamiliar: false,
+    regimen: "general",
+    seguro: "essalud",
+    fechaCalculo: "2026-12-02",
+  } as const;
+
+  it("S/ 5,000 todo el año: gratificaciones 2 × 5,450 e impuesto S/ 2,886", () => {
+    const r = calcularRentaDelAnio({ ...base, sueldo: 5000, mesInicio: 1 });
+    expect(r.gratificaciones.map((g) => g.total)).toEqual([5450, 5450]);
+    expect(r.renta.impuestoAnual).toBe(2886);
+    expect(r.renta.retenciones[0]).toBe(240.5);
+  });
+
+  it("ingreso en julio con S/ 10,000: la gratificación de julio no corresponde", () => {
+    const r = calcularRentaDelAnio({ ...base, sueldo: 10000, mesInicio: 7 });
+    expect(r.gratificaciones.map((g) => g.total)).toEqual([0, 10900]);
+    expect(r.renta.impuestoAnual).toBe(2886);
+    expect(r.renta.retenciones[6]).toBe(360.75);
+  });
+
+  it("asignación familiar: julio con S/ 113 y diciembre con S/ 123", () => {
+    const r = calcularRentaDelAnio({ ...base, sueldo: 3000, tieneAsignacionFamiliar: true, mesInicio: 1 });
+    expect(r.remuneracionMensual).toBe(3123);
+    expect(r.gratificaciones.map((g) => g.total)).toEqual([3393.17, 3404.07]);
+  });
+
+  it("ingresos extra se suman a la proyección", () => {
+    const r = calcularRentaDelAnio({ ...base, sueldo: 5000, mesInicio: 1, extrasDelAnio: 1000 });
+    expect(r.renta.ingresoAnual).toBe(71900);
   });
 });

@@ -13,7 +13,13 @@ import {
   type Fecha,
   type Tiempo,
 } from "./fechas";
-import { calcularGratificacion, type ResultadoGratificacion, type Seguro, type TipoGratificacion } from "./gratificacion";
+import {
+  calcularGratificacion,
+  fechaRemuneracionGratificacion,
+  type ResultadoGratificacion,
+  type Seguro,
+  type TipoGratificacion,
+} from "./gratificacion";
 import { calcularIndemnizacion, type ResultadoIndemnizacion, type TipoContrato } from "./indemnizacion";
 import { calcularRentaQuinta, calcularRetencionAlCese } from "./renta-quinta";
 import { calcularSueldoNeto, type ResultadoSueldoNeto } from "./sueldo-neto";
@@ -156,8 +162,73 @@ const anioDe = (f: Fecha) => partes(f).anio;
 const mesDe = (f: Fecha) => partes(f).mes;
 
 /** Gratificación cuyo sexto entra en la CTS del período: julio ↔ noviembre; diciembre del año anterior ↔ mayo. */
-function gratificacionParaCts(deposito: DepositoCts, anio: number): { tipo: TipoGratificacion; anio: number } {
+export function gratificacionParaCts(deposito: DepositoCts, anio: number): { tipo: TipoGratificacion; anio: number } {
   return deposito === "noviembre" ? { tipo: "julio", anio } : { tipo: "diciembre", anio: anio - 1 };
+}
+
+export interface EntradaCtsDelPeriodo {
+  deposito: DepositoCts;
+  anio: number;
+  ingreso: Fecha;
+  /** Último día trabajado; vacío si sigue trabajando. */
+  cese?: Fecha | null;
+  sueldo: number;
+  tieneAsignacionFamiliar: boolean;
+  otrosIngresos?: number;
+  regimen: Regimen;
+  faltas?: number;
+  /** Gratificación del semestre (sin bonificación) escrita por la persona. Si es null, se calcula con el sueldo. */
+  gratificacionManual?: number | null;
+}
+
+export type ResultadoCtsDelPeriodo = ResultadoCts & {
+  gratificacionUsada: { tipo: TipoGratificacion; anio: number; monto: number; calculada: boolean };
+};
+
+/**
+ * CTS de un depósito (calculadora /cts):
+ * - Remuneración vigente al 30 de abril / 31 de octubre (art. 21 TUO), o al cese si es trunca (art. 3).
+ * - Más 1/6 de la gratificación del semestre (art. 18): la escrita por la persona o la calculada con su sueldo.
+ */
+export function calcularCtsDelPeriodo(e: EntradaCtsDelPeriodo): ResultadoCtsDelPeriodo {
+  const cese = e.cese ?? null;
+  const cierre = e.deposito === "mayo" ? crear(e.anio, 4, 30) : crear(e.anio, 10, 31);
+  const fechaRemuneracion = cese && cese < cierre ? cese : cierre;
+  const remuneracionAl = (fecha: Fecha): Remuneracion => ({
+    sueldo: e.sueldo,
+    asignacionFamiliar: e.tieneAsignacionFamiliar ? asignacionFamiliarVigente(fecha) : 0,
+    otros: e.otrosIngresos ?? 0,
+  });
+
+  const g = gratificacionParaCts(e.deposito, e.anio);
+  let montoGrati: number;
+  const calculada = e.gratificacionManual === null || e.gratificacionManual === undefined;
+  if (calculada) {
+    montoGrati = calcularGratificacion({
+      tipo: g.tipo,
+      anio: g.anio,
+      ingreso: e.ingreso,
+      cese,
+      remuneracion: remuneracionAl(fechaRemuneracionGratificacion(g.tipo, g.anio, cese)),
+      regimen: e.regimen,
+      seguro: "essalud",
+    }).gratificacion;
+  } else {
+    montoGrati = Math.max(0, e.gratificacionManual as number);
+  }
+
+  const r = calcularCts({
+    deposito: e.deposito,
+    anio: e.anio,
+    ingreso: e.ingreso,
+    cese,
+    remuneracion: remuneracionAl(fechaRemuneracion),
+    regimen: e.regimen,
+    gratificacionDelSemestre: montoGrati,
+    nombreGratificacion: `gratificación de ${g.tipo} ${g.anio}`,
+    faltas: e.faltas,
+  });
+  return { ...r, gratificacionUsada: { ...g, monto: montoGrati, calculada } };
 }
 
 /**
@@ -213,12 +284,10 @@ export function calcularTodo(e: EntradaGeneral): ResultadoGeneral {
   });
 
   const grati = (tipo: TipoGratificacion, anio: number, conFaltas: boolean, conCese: boolean) => {
-    // Se calcula con la remuneración vigente al 30 de junio / 30 de noviembre, o al cese si es trunca.
-    const fechaCalculo = tipo === "julio" ? crear(anio, 6, 30) : crear(anio, 11, 30);
-    const usaCese = conCese && cese !== null && cese < fechaCalculo;
+    // Remuneración vigente al 30 de junio / 30 de noviembre, o al mes anterior al cese si es trunca.
     return calcularGratificacion({
       ...comun,
-      remuneracion: remuneracionAl(usaCese ? (cese as Fecha) : fechaCalculo),
+      remuneracion: remuneracionAl(fechaRemuneracionGratificacion(tipo, anio, conCese ? cese : null)),
       tipo,
       anio,
       cese: conCese ? cese : null,

@@ -1,8 +1,8 @@
-import { REGIMENES, rmvVigente, type Regimen } from "../parametros";
+import { asignacionFamiliarVigente, REGIMENES, type Regimen } from "../parametros";
 import { describirRemuneracion, redondear, soles, totalRemuneracion, type Norma, type Paso, type Remuneracion } from "./dinero";
 import { calcularPension, type ResultadoPension, type SistemaPension } from "./descuentos";
 import { crear, nombreMes, type Fecha } from "./fechas";
-import { calcularGratificacion, type Seguro } from "./gratificacion";
+import { calcularGratificacion, fechaRemuneracionGratificacion, type Seguro } from "./gratificacion";
 import { calcularRentaQuinta, type ResultadoRentaQuinta } from "./renta-quinta";
 
 export interface EntradaSueldoNeto {
@@ -30,15 +30,27 @@ export interface ResultadoSueldoNeto {
 
 export function calcularSueldoNeto(e: EntradaSueldoNeto): ResultadoSueldoNeto {
   const bruto = totalRemuneracion(e.remuneracion);
-  const fechaMes = crear(e.anio, e.mes, 1);
   const ingreso = e.ingreso && e.ingreso > crear(e.anio - 1, 12, 31) ? e.ingreso : crear(e.anio - 1, 1, 1);
   const mesInicio = ingreso.startsWith(String(e.anio)) ? Number(ingreso.slice(5, 7)) : 1;
 
-  const pension = calcularPension(bruto, e.sistema, rmvVigente(fechaMes).monto);
+  const pension = calcularPension(bruto, e.sistema);
 
-  // Gratificaciones del año (para la proyección de la renta).
+  // Gratificaciones del año (para la proyección de la renta), con la asignación familiar vigente en cada una.
   const gratis = (["julio", "diciembre"] as const).map((tipo) =>
-    calcularGratificacion({ tipo, anio: e.anio, ingreso, remuneracion: e.remuneracion, regimen: e.regimen, seguro: e.seguro }),
+    calcularGratificacion({
+      tipo,
+      anio: e.anio,
+      ingreso,
+      remuneracion:
+        e.remuneracion.asignacionFamiliar > 0
+          ? {
+              ...e.remuneracion,
+              asignacionFamiliar: asignacionFamiliarVigente(fechaRemuneracionGratificacion(tipo, e.anio, null)),
+            }
+          : e.remuneracion,
+      regimen: e.regimen,
+      seguro: e.seguro,
+    }),
   );
   const totalGratis = gratis.reduce((s, g) => s + g.total, 0);
 

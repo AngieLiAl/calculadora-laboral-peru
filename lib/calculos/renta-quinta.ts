@@ -1,6 +1,7 @@
-import { RENTA_DEDUCCION_UIT, RENTA_TRAMOS, uitDelAnio } from "../parametros";
-import { porcentaje, redondear, soles, type Norma, type Paso } from "./dinero";
-import { nombreMes } from "./fechas";
+import { asignacionFamiliarVigente, RENTA_DEDUCCION_UIT, RENTA_TRAMOS, uitDelAnio, type Regimen } from "../parametros";
+import { porcentaje, redondear, soles, totalRemuneracion, type Norma, type Paso, type Remuneracion } from "./dinero";
+import { crear, nombreMes, type Fecha } from "./fechas";
+import { calcularGratificacion, fechaRemuneracionGratificacion, type Seguro } from "./gratificacion";
 import { NORMAS } from "./normas";
 
 export interface TramoAplicado {
@@ -167,4 +168,61 @@ export function calcularRetencionAlCese(e: EntradaRetencionCese) {
     /** Positivo: se retiene en el último pago. Negativo: el empleador devuelve el exceso (art. 42). */
     ajuste: redondear(ajuste),
   };
+}
+
+export interface EntradaRentaDelAnio {
+  anio: number;
+  sueldo: number;
+  tieneAsignacionFamiliar: boolean;
+  /** Otros pagos fijos al mes. */
+  otrosFijos?: number;
+  /** Mes en que empezaste con este empleador en el año (1 = enero o antes). */
+  mesInicio: number;
+  regimen: Regimen;
+  seguro: Seguro;
+  /** Ingresos extra del año (utilidades, bonos no mensuales, etc.). */
+  extrasDelAnio?: number;
+  /** Fecha de cálculo: define la asignación familiar del sueldo mensual. */
+  fechaCalculo: Fecha;
+}
+
+export interface ResultadoRentaDelAnio {
+  renta: ResultadoRentaQuinta;
+  remuneracionMensual: number;
+  gratificaciones: { tipo: "julio" | "diciembre"; total: number }[];
+}
+
+/**
+ * Proyección de la renta de 5ta del año para la calculadora /renta-quinta:
+ * sueldo constante, gratificaciones de julio y diciembre con su bonificación (calculadas con el régimen y la
+ * fecha de ingreso) y los ingresos extra que la persona indique.
+ */
+export function calcularRentaDelAnio(e: EntradaRentaDelAnio): ResultadoRentaDelAnio {
+  const mesInicio = Math.min(12, Math.max(1, Math.floor(e.mesInicio)));
+  const ingreso = mesInicio > 1 ? crear(e.anio, mesInicio, 1) : crear(e.anio - 1, 1, 1);
+  const remuneracionAl = (fecha: Fecha): Remuneracion => ({
+    sueldo: e.sueldo,
+    asignacionFamiliar: e.tieneAsignacionFamiliar ? asignacionFamiliarVigente(fecha) : 0,
+    otros: e.otrosFijos ?? 0,
+  });
+  const gratificaciones = (["julio", "diciembre"] as const).map((tipo) => ({
+    tipo,
+    total: calcularGratificacion({
+      tipo,
+      anio: e.anio,
+      ingreso,
+      remuneracion: remuneracionAl(fechaRemuneracionGratificacion(tipo, e.anio, null)),
+      regimen: e.regimen,
+      seguro: e.seguro,
+    }).total,
+  }));
+  const remuneracionMensual = totalRemuneracion(remuneracionAl(e.fechaCalculo));
+  const renta = calcularRentaQuinta({
+    anio: e.anio,
+    remuneracionMensual,
+    mesInicio,
+    gratificacionesDelAnio: gratificaciones.reduce((s, g) => s + g.total, 0),
+    otrosIngresos: e.extrasDelAnio ?? 0,
+  });
+  return { renta, remuneracionMensual, gratificaciones };
 }

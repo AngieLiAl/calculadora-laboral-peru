@@ -112,7 +112,9 @@ export function calcularIndemnizacion(e: EntradaIndemnizacion): ResultadoIndemni
       pasos.push(`Se aplica el tope de ${reglas.topeDiarias} remuneraciones diarias: ${soles(tope)}.`);
     }
     if (e.tipoContrato === "plazo_fijo") {
-      notas.push("En MYPE se usa la misma fórmula por años de servicio, también para contratos a plazo fijo.");
+      notas.push(
+        "La ley de la MYPE (art. 50 de la Ley 32353) no tiene una regla especial para contratos a plazo fijo: se usa la fórmula por años de servicio. Si tu caso es así, consulta con un abogado o con el Ministerio de Trabajo.",
+      );
     }
   }
 

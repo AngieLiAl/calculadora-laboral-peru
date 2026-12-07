@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { calcularTodo, pagosPendientesAlCese, type EntradaGeneral } from "../lib/calculos";
+import {
+  calcularCtsDelPeriodo,
+  calcularTodo,
+  fechaRemuneracionGratificacion,
+  pagosPendientesAlCese,
+  type EntradaGeneral,
+} from "../lib/calculos";
 
 const base: EntradaGeneral = {
   sueldo: 2000,
@@ -209,5 +215,75 @@ describe("calculadora completa — casos especiales", () => {
       tipoContrato: "plazo_fijo",
     });
     expect(r.valido).toBe(false);
+  });
+});
+
+describe("CTS de un depósito (calculadora /cts)", () => {
+  const ctsBase = {
+    deposito: "noviembre" as const,
+    anio: 2026,
+    ingreso: "2024-01-01",
+    sueldo: 2000,
+    tieneAsignacionFamiliar: true,
+    regimen: "general" as const,
+  };
+
+  it("gratificación calculada: igual al ejemplo de El Peruano (S/ 1,237.58)", () => {
+    const r = calcularCtsDelPeriodo(ctsBase);
+    expect(r.gratificacionUsada).toEqual({ tipo: "julio", anio: 2026, monto: 2113, calculada: true });
+    expect(r.remuneracionComputable).toBe(2475.17);
+    expect(r.monto).toBe(1237.58);
+  });
+
+  it("gratificación escrita por la persona", () => {
+    const r = calcularCtsDelPeriodo({ ...ctsBase, gratificacionManual: 2000 });
+    expect(r.gratificacionUsada.calculada).toBe(false);
+    expect(r.monto).toBe(1228.17); // (2123 + 2000/6) ÷ 2
+  });
+
+  it("CTS trunca: remuneración al cese, meses y días", () => {
+    const r = calcularCtsDelPeriodo({ ...ctsBase, sueldo: 1800, tieneAsignacionFamiliar: false, cese: "2026-09-10" });
+    expect(r.trunca).toBe(true);
+    expect(r.tiempoComputable).toEqual({ meses: 4, dias: 10 });
+    expect(r.monto).toBe(758.33); // (1800 + 300) ÷ 12 × 4 + 2100 ÷ 360 × 10
+    expect(r.fechaPago).toBe("2026-09-12");
+  });
+
+  it("ingreso después de julio: no hay sexto de gratificación", () => {
+    const r = calcularCtsDelPeriodo({ ...ctsBase, sueldo: 1500, tieneAsignacionFamiliar: false, ingreso: "2026-07-20" });
+    expect(r.gratificacionUsada.monto).toBe(0);
+    expect(r.tiempoComputable).toEqual({ meses: 3, dias: 12 });
+    expect(r.monto).toBe(425);
+  });
+
+  it("depósito de mayo: usa la gratificación de diciembre del año anterior", () => {
+    const r = calcularCtsDelPeriodo({ ...ctsBase, deposito: "mayo", anio: 2027 });
+    expect(r.gratificacionUsada).toEqual({ tipo: "diciembre", anio: 2026, monto: 2123, calculada: true });
+    expect(r.monto).toBe(1238.42);
+  });
+
+  it("pequeña empresa: media gratificación y media CTS", () => {
+    const r = calcularCtsDelPeriodo({ ...ctsBase, sueldo: 1500, tieneAsignacionFamiliar: false, regimen: "pequena" });
+    expect(r.gratificacionUsada.monto).toBe(750);
+    expect(r.monto).toBe(406.25);
+  });
+});
+
+describe("gratificación trunca: remuneración del mes anterior al cese (guía MTPE)", () => {
+  it("elige la fecha de la remuneración", () => {
+    expect(fechaRemuneracionGratificacion("julio", 2026, null)).toBe("2026-06-30");
+    expect(fechaRemuneracionGratificacion("diciembre", 2026, "2026-10-20")).toBe("2026-09-30");
+    expect(fechaRemuneracionGratificacion("diciembre", 2026, "2026-12-05")).toBe("2026-11-30");
+    expect(fechaRemuneracionGratificacion("diciembre", 2026, "2026-12-31")).toBe("2026-11-30");
+    expect(fechaRemuneracionGratificacion("julio", 2026, "2026-03-15")).toBe("2026-02-28");
+    expect(fechaRemuneracionGratificacion("julio", 2027, "2027-01-10")).toBe("2026-12-31");
+  });
+
+  it("cese el 20/10/2026: la gratificación trunca usa la asignación de setiembre (S/ 113)", () => {
+    const r = calcularTodo({ ...base, cese: "2026-10-20", motivoCese: "renuncia" });
+    const trunca = r.gratificaciones.find((g) => g.trunca);
+    expect(trunca?.meses).toBe(3);
+    expect(trunca?.remuneracionComputable).toBe(2113);
+    expect(trunca?.gratificacion).toBe(1056.5);
   });
 });
